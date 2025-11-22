@@ -1,0 +1,191 @@
+<!DOCTYPE HTML>
+<HTML>
+<HEAD>
+<TITLE> Heart with Grace </TITLE>
+<meta charset="UTF-8">
+<style>
+html, body {
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  background: black;
+}
+canvas {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+}
+</style>
+</HEAD>
+<BODY>
+<canvas id="pinkboard"></canvas>
+
+<script>
+var settings = {
+  particles: {
+    length: 500,
+    duration: 2,
+    velocity: 100,
+    effect: -0.75,
+    size: 30,
+  },
+};
+
+(function(){
+  var b=0;var c=["ms","moz","webkit","o"];
+  for(var a=0;a<c.length&&!window.requestAnimationFrame;++a){
+    window.requestAnimationFrame=window[c[a]+"RequestAnimationFrame"];
+    window.cancelAnimationFrame=window[c[a]+"CancelAnimationFrame"]||window[c[a]+"CancelRequestAnimationFrame"];
+  }
+  if(!window.requestAnimationFrame){
+    window.requestAnimationFrame=function(h,e){
+      var d=new Date().getTime();
+      var f=Math.max(0,16-(d-b));
+      var g=window.setTimeout(function(){h(d+f)},f);
+      b=d+f;
+      return g;
+    }
+  }
+  if(!window.cancelAnimationFrame){
+    window.cancelAnimationFrame=function(d){clearTimeout(d);}
+  }
+})();
+
+var Point = (function() {
+  function Point(x, y) { this.x = x||0; this.y = y||0; }
+  Point.prototype.clone = function() { return new Point(this.x, this.y); };
+  Point.prototype.length = function(length) {
+    if (length===undefined) return Math.sqrt(this.x*this.x+this.y*this.y);
+    this.normalize(); this.x*=length; this.y*=length; return this;
+  };
+  Point.prototype.normalize = function() {
+    var l=this.length(); this.x/=l; this.y/=l; return this;
+  };
+  return Point;
+})();
+
+var Particle = (function() {
+  function Particle(){ this.position=new Point(); this.velocity=new Point(); this.acceleration=new Point(); this.age=0; }
+  Particle.prototype.initialize=function(x,y,dx,dy){
+    this.position.x=x; this.position.y=y;
+    this.velocity.x=dx; this.velocity.y=dy;
+    this.acceleration.x=dx*settings.particles.effect;
+    this.acceleration.y=dy*settings.particles.effect;
+    this.age=0;
+  };
+  Particle.prototype.update=function(dt){
+    this.position.x+=this.velocity.x*dt;
+    this.position.y+=this.velocity.y*dt;
+    this.velocity.x+=this.acceleration.x*dt;
+    this.velocity.y+=this.acceleration.y*dt;
+    this.age+=dt;
+  };
+  Particle.prototype.draw=function(ctx,img){
+    function ease(t){ return (--t)*t*t+1; }
+    var size=img.width*ease(this.age/settings.particles.duration);
+    ctx.globalAlpha=1-this.age/settings.particles.duration;
+    ctx.drawImage(img,this.position.x-size/2,this.position.y-size/2,size,size);
+  };
+  return Particle;
+})();
+
+var ParticlePool=(function(){
+  var particles,firstActive=0,firstFree=0,duration=settings.particles.duration;
+  function ParticlePool(length){
+    particles=new Array(length);
+    for(var i=0;i<length;i++) particles[i]=new Particle();
+  }
+  ParticlePool.prototype.add=function(x,y,dx,dy){
+    particles[firstFree].initialize(x,y,dx,dy);
+    firstFree++; if(firstFree==particles.length) firstFree=0;
+    if(firstActive==firstFree) firstActive++;
+    if(firstActive==particles.length) firstActive=0;
+  };
+  ParticlePool.prototype.update=function(dt){
+    var i;
+    if(firstActive<firstFree){ for(i=firstActive;i<firstFree;i++) particles[i].update(dt); }
+    if(firstFree<firstActive){
+      for(i=firstActive;i<particles.length;i++) particles[i].update(dt);
+      for(i=0;i<firstFree;i++) particles[i].update(dt);
+    }
+    while(particles[firstActive].age>=duration && firstActive!=firstFree){
+      firstActive++; if(firstActive==particles.length) firstActive=0;
+    }
+  };
+  ParticlePool.prototype.draw=function(ctx,img){
+    var i;
+    if(firstActive<firstFree){ for(i=firstActive;i<firstFree;i++) particles[i].draw(ctx,img); }
+    if(firstFree<firstActive){
+      for(i=firstActive;i<particles.length;i++) particles[i].draw(ctx,img);
+      for(i=0;i<firstFree;i++) particles[i].draw(ctx,img);
+    }
+  };
+  return ParticlePool;
+})();
+
+(function(canvas){
+  var ctx=canvas.getContext('2d'),
+      particles=new ParticlePool(settings.particles.length),
+      particleRate=settings.particles.length/settings.particles.duration,
+      time;
+
+  function pointOnHeart(t){
+    return new Point(
+      160*Math.pow(Math.sin(t),3),
+      130*Math.cos(t)-50*Math.cos(2*t)-20*Math.cos(3*t)-10*Math.cos(4*t)+25
+    );
+  }
+
+  var image=(function(){
+    var c=document.createElement('canvas'),context=c.getContext('2d');
+    c.width=settings.particles.size; c.height=settings.particles.size;
+    function to(t){
+      var p=pointOnHeart(t);
+      p.x=settings.particles.size/2+p.x*settings.particles.size/350;
+      p.y=settings.particles.size/2-p.y*settings.particles.size/350;
+      return p;
+    }
+    context.beginPath();
+    var t=-Math.PI, p=to(t);
+    context.moveTo(p.x,p.y);
+    while(t<Math.PI){ t+=0.01; p=to(t); context.lineTo(p.x,p.y); }
+    context.closePath();
+    context.fillStyle='#ea80b0'; context.fill();
+    var img=new Image(); img.src=c.toDataURL(); return img;
+  })();
+
+  function render(){
+    requestAnimationFrame(render);
+    var newTime=new Date().getTime()/1000,
+        dt=newTime-(time||newTime);
+    time=newTime;
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    var amount=particleRate*dt;
+    for(var i=0;i<amount;i++){
+      var pos=pointOnHeart(Math.PI-2*Math.PI*Math.random());
+      var dir=pos.clone().length(settings.particles.velocity);
+      particles.add(canvas.width/2+pos.x,canvas.height/2-pos.y,dir.x,-dir.y);
+    }
+    particles.update(dt);
+    particles.draw(ctx,image);
+
+    // Draw Grace with glowing effect
+    var gradient=ctx.createLinearGradient(canvas.width/2-100,canvas.height/2,canvas.width/2+100,canvas.height/2);
+    var pulse=(Math.sin(time*2)+1)/2;
+    gradient.addColorStop(0,`rgba(255,192,203,${0.6+0.4*pulse})`);
+    gradient.addColorStop(1,`rgba(255,255,255,${0.6+0.4*(1-pulse)})`);
+    ctx.fillStyle=gradient;
+    ctx.font=`bold ${48+6*pulse}px Arial`;
+    ctx.textAlign="center"; ctx.textBaseline="middle";
+    ctx.shadowColor="rgba(255,105,180,0.7)"; ctx.shadowBlur=20;
+    ctx.fillText("Grace",canvas.width/2,canvas.height/2);
+  }
+
+  function onResize(){ canvas.width=canvas.clientWidth; canvas.height=canvas.clientHeight; }
+  window.onresize=onResize;
+  setTimeout(function(){ onResize(); render(); },10);
+})(document.getElementById('pinkboard'));
+</script>
+</BODY>
+</HTML>
